@@ -51,6 +51,70 @@ function isValidStructuredExplanation(exp: unknown): exp is LessonExplanation {
   );
 }
 
+function isHtmlOrNotFoundBody(text: string): boolean {
+  const lower = text.trim().toLowerCase();
+  return (
+    lower.startsWith('<!doctype') ||
+    lower.startsWith('<html') ||
+    lower.startsWith('<head') ||
+    lower.startsWith('the page c') ||
+    lower.includes('<body')
+  );
+}
+
+async function parseJsonResponseSafely<T>(res: Response): Promise<T> {
+  const rawText = await res.text();
+  const trimmed = rawText.trim();
+
+  if (isHtmlOrNotFoundBody(trimmed)) {
+    throw new Error('حدث خطأ في الاتصال، حاول مرة أخرى');
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = trimmed ? JSON.parse(trimmed) : {};
+  } catch {
+    throw new Error('حدث خطأ في الاتصال، حاول مرة أخرى');
+  }
+
+  if (!res.ok) {
+    const errObj = parsed as { error?: unknown };
+    throw new Error(
+      typeof errObj?.error === 'string' && errObj.error.trim()
+        ? errObj.error
+        : 'حدث خطأ في الاتصال، حاول مرة أخرى'
+    );
+  }
+
+  return parsed as T;
+}
+
+async function checkAiServiceReady(): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch('/api/ai/status');
+  } catch {
+    throw new Error('حدث خطأ في الاتصال، حاول مرة أخرى');
+  }
+
+  const rawText = await res.text();
+  if (isHtmlOrNotFoundBody(rawText)) {
+    // Let the caller handle HTML/404 cleanly without throwing raw JSON syntax error
+    throw new Error('حدث خطأ في الاتصال، حاول مرة أخرى');
+  }
+
+  let parsed: { configured?: boolean } = {};
+  try {
+    parsed = rawText.trim() ? (JSON.parse(rawText.trim()) as { configured?: boolean }) : {};
+  } catch {
+    throw new Error('حدث خطأ في الاتصال، حاول مرة أخرى');
+  }
+
+  if (parsed.configured === false) {
+    throw new Error('خدمة الشرح غير مفعلة، تواصل مع المدرس');
+  }
+}
+
 export const LessonRoom: React.FC<LessonRoomProps> = ({
   lesson: initialLesson,
   studentName,
@@ -171,15 +235,14 @@ export const LessonRoom: React.FC<LessonRoomProps> = ({
     setLoadingExplain(true);
     setExplainError(null);
     try {
+      await checkAiServiceReady();
+
       const res = await fetch(`/api/lessons/${target.id}/explain`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lesson: buildLessonPayloadForAi(target) }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'تعذر شرح الدرس حالياً.');
-      }
+      const data = await parseJsonResponseSafely<{ explanation: LessonExplanation }>(res);
       setExplanation(data.explanation);
       setDepartmentLessons((prev) =>
         prev.map((item) =>
@@ -193,7 +256,9 @@ export const LessonRoom: React.FC<LessonRoomProps> = ({
       );
       cacheLessonExplanationInFirestore(target.id, data.explanation).catch(() => undefined);
     } catch (err) {
-      setExplainError(err instanceof Error ? err.message : 'حدث خطأ أثناء تحميل الشرح.');
+      setExplainError(
+        err instanceof Error ? err.message : 'حدث خطأ في الاتصال، حاول مرة أخرى'
+      );
     } finally {
       setLoadingExplain(false);
     }
@@ -208,18 +273,19 @@ export const LessonRoom: React.FC<LessonRoomProps> = ({
     setQuestions([]);
 
     try {
+      await checkAiServiceReady();
+
       const res = await fetch(`/api/lessons/${target.id}/quiz`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ lesson: buildLessonPayloadForAi(target) }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'تعذر إنشاء الاختبار.');
-      }
+      const data = await parseJsonResponseSafely<{ questions?: QuizQuestion[] }>(res);
       setQuestions(data.questions || []);
     } catch (err) {
-      setQuizError(err instanceof Error ? err.message : 'حدث خطأ أثناء إعداد الأسئلة.');
+      setQuizError(
+        err instanceof Error ? err.message : 'حدث خطأ في الاتصال، حاول مرة أخرى'
+      );
     } finally {
       setLoadingQuiz(false);
     }
@@ -283,6 +349,8 @@ export const LessonRoom: React.FC<LessonRoomProps> = ({
     setSendingChat(true);
 
     try {
+      await checkAiServiceReady();
+
       const res = await fetch(`/api/lessons/${selectedLesson.id}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -293,10 +361,7 @@ export const LessonRoom: React.FC<LessonRoomProps> = ({
           lesson: buildLessonPayloadForAi(selectedLesson),
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'تعذر الرد على سؤالك.');
-      }
+      const data = await parseJsonResponseSafely<{ reply: string }>(res);
       const botMsg: ChatMessage = {
         id: `b_${Date.now()}`,
         role: 'model',

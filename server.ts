@@ -4,7 +4,6 @@ import multer from 'multer';
 import path from 'path';
 import crypto from 'crypto';
 import fs from 'fs';
-import { createServer as createViteServer } from 'vite';
 import type {
   DepartmentId,
   Lesson,
@@ -30,6 +29,7 @@ import {
   generateLessonExplanation,
   generateLessonQuiz,
   gradeLessonQuiz,
+  isGeminiConfigured,
 } from './server/gemini.ts';
 
 const VALID_DEPARTMENTS = new Set<DepartmentId>([
@@ -356,11 +356,15 @@ function sendRouteError(res: express.Response, err: unknown, label: string): voi
   res.status(status).json({ error: getErrorMessage(err) });
 }
 
-async function startServer() {
+export async function createApp(): Promise<express.Express> {
   const app = express();
-  const PORT = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: '4mb' }));
+
+  // Check whether Gemini AI service has a valid API key configured on the server
+  app.get('/api/ai/status', (_req, res) => {
+    res.json({ configured: isGeminiConfigured() });
+  });
 
   // Teacher auth helper routes: scrypt password hashing + timing-safe verification + HMAC session token
   app.post('/api/teachers/hash-password', (req, res) => {
@@ -796,30 +800,39 @@ async function startServer() {
     }
   );
 
-  // Vite middleware for dev, static dist for production
+  // Vite middleware for dev, static dist for standalone Node production (skip on Vercel serverless)
+  const isVercel = Boolean(process.env.VERCEL);
   const isProd = process.env.NODE_ENV === 'production';
-  if (!isProd) {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      const indexHtml = path.resolve(distDir, 'index.html');
-      if (fs.existsSync(indexHtml)) {
-        res.sendFile(indexHtml);
-      } else {
-        res.status(404).send('Build not found');
-      }
-    });
+  if (!isVercel) {
+    if (!isProd) {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      const distDir = path.resolve(process.cwd(), 'dist');
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        const indexHtml = path.resolve(distDir, 'index.html');
+        if (fs.existsSync(indexHtml)) {
+          res.sendFile(indexHtml);
+        } else {
+          res.status(404).send('Build not found');
+        }
+      });
+    }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`GTI Smart Tutor server running on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  const PORT = Number(process.env.PORT) || 3000;
+  createApp().then((app) => {
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`GTI Smart Tutor server running on http://0.0.0.0:${PORT}`);
+    });
+  });
+}

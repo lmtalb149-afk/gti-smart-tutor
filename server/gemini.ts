@@ -22,12 +22,28 @@ export class ApiStatusError extends Error {
   }
 }
 
+export function getResolvedGeminiApiKey(): string {
+  const raw =
+    process.env.GEMINI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
+    '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === 'MY_GEMINI_API_KEY') {
+    return '';
+  }
+  return trimmed;
+}
+
+export function isGeminiConfigured(): boolean {
+  return getResolvedGeminiApiKey().length > 0;
+}
+
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+  const apiKey = getResolvedGeminiApiKey();
+  if (!apiKey) {
     throw new ApiStatusError(
-      400,
-      'مفتاح GEMINI_API_KEY غير مهيأ على الخادم. يرجى إضافته في إعدادات البيئة (Settings > Secrets).'
+      503,
+      'خدمة الشرح غير مفعلة، تواصل مع المدرس'
     );
   }
   return new GoogleGenAI({

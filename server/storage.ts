@@ -3,7 +3,9 @@ import path from 'path';
 import crypto from 'crypto';
 import type { DepartmentId, Lesson, LessonSummary } from '../src/types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'gti-data')
+  : path.resolve(process.cwd(), 'data');
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 const LESSONS_FILE = path.resolve(DATA_DIR, 'lessons.json');
 
