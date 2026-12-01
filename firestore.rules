@@ -1,0 +1,169 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidDepartment(dept) {
+      return dept in ['graphics', 'programming', 'networks', 'ai_systems'];
+    }
+
+    function isValidFileType(ft) {
+      return ft in ['pdf', 'word', 'image'];
+    }
+
+    function isValidTeacher(data, teacherId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'normalizedName',
+          'passwordHash',
+          'department',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'name',
+          'normalizedName',
+          'passwordHash',
+          'department',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == teacherId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.normalizedName is string && data.normalizedName.size() >= 1 && data.normalizedName.size() <= 120 &&
+        data.passwordHash is string && data.passwordHash.size() >= 20 && data.passwordHash.size() <= 300 &&
+        data.department is string && isValidDepartment(data.department) &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64;
+    }
+
+    function isValidLesson(data, lessonId) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'teacherName',
+          'department',
+          'summary',
+          'totalSize',
+          'fileName',
+          'fileType',
+          'mimeType',
+          'files',
+          'extractedContent',
+          'viewsCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'teacherId',
+          'title',
+          'teacherName',
+          'department',
+          'summary',
+          'totalSize',
+          'fileName',
+          'fileType',
+          'mimeType',
+          'files',
+          'extractedContent',
+          'cachedExplanation',
+          'viewsCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == lessonId &&
+        (!('teacherId' in data) || isValidId(data.teacherId)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+        data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 120 &&
+        data.department is string && isValidDepartment(data.department) &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        (data.totalSize is int || data.totalSize is float) && data.totalSize >= 0 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255 &&
+        data.fileType is string && isValidFileType(data.fileType) &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 120 &&
+        data.files is list && data.files.size() >= 1 && data.files.size() <= 10 &&
+        data.files[0] is map &&
+        data.extractedContent is string && data.extractedContent.size() <= 300000 &&
+        data.viewsCount is int && data.viewsCount >= 0 &&
+        data.createdAt is string && data.createdAt.size() >= 1 && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() >= 1 && data.updatedAt.size() <= 64 &&
+        (!('cachedExplanation' in data) || data.cachedExplanation is map);
+    }
+
+    // Connection check document used on app startup
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Registered GTI teachers (scrypt hashed passwords, immutable once created)
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId);
+      allow list: if true;
+      allow create: if isValidId(teacherId) && isValidTeacher(incoming(), teacherId);
+      allow update, delete: if false;
+    }
+
+    // Shared lessons collection across GTI teachers and students
+    match /lessons/{lessonId} {
+      allow get: if isValidId(lessonId);
+      allow list: if true;
+
+      allow create: if isValidId(lessonId) &&
+        isValidLesson(incoming(), lessonId) &&
+        incoming().viewsCount == 0 &&
+        ('teacherId' in incoming()) &&
+        exists(/databases/$(database)/documents/teachers/$(incoming().teacherId)) &&
+        get(/databases/$(database)/documents/teachers/$(incoming().teacherId)).data.department == incoming().department;
+
+      allow update: if isValidId(lessonId) &&
+        isValidLesson(incoming(), lessonId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().department == existing().department &&
+        (!('teacherId' in existing()) || (('teacherId' in incoming()) && incoming().teacherId == existing().teacherId)) && (
+          // Action 1: Student opens lesson -> increment viewsCount by 1
+          (incoming().diff(existing()).affectedKeys().hasOnly(['viewsCount', 'updatedAt']) &&
+           incoming().viewsCount == existing().viewsCount + 1) ||
+          // Action 2: Cache generated explanation or extracted text
+          incoming().diff(existing()).affectedKeys().hasOnly(['cachedExplanation', 'extractedContent', 'updatedAt']) ||
+          // Action 3: Owner teacher updates lesson details or files within their department
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'teacherName',
+            'summary',
+            'totalSize',
+            'fileName',
+            'fileType',
+            'mimeType',
+            'files',
+            'extractedContent',
+            'cachedExplanation',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(lessonId);
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "GTI Smart Tutor",
+  "description": "مدرس GTI الذكي - منصة التعليم التفاعلي لمعهد GTI للتدريب والتأهيل في صنعاء",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

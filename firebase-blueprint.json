@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "Teacher": {
+      "title": "Teacher",
+      "description": "Registered GTI institute teacher account with hashed password and assigned department.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "normalizedName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 300
+        },
+        "department": {
+          "type": "string",
+          "enum": ["graphics", "programming", "networks", "ai_systems"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "normalizedName",
+        "passwordHash",
+        "department",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "A shared training lesson uploaded by a registered GTI institute teacher for their department.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "teacherId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "teacherName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "department": {
+          "type": "string",
+          "enum": ["graphics", "programming", "networks", "ai_systems"]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "totalSize": {
+          "type": "number"
+        },
+        "fileName": {
+          "type": "string",
+          "maxLength": 255
+        },
+        "fileType": {
+          "type": "string",
+          "enum": ["pdf", "word", "image"]
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "files": {
+          "type": "array",
+          "description": "List of attached lesson files with Firebase Storage download URLs (max 10 files)."
+        },
+        "extractedContent": {
+          "type": "string",
+          "maxLength": 300000
+        },
+        "viewsCount": {
+          "type": "number",
+          "description": "Number of student views for this lesson."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "teacherName",
+        "department",
+        "summary",
+        "totalSize",
+        "fileName",
+        "fileType",
+        "mimeType",
+        "files",
+        "extractedContent",
+        "viewsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherId}": {
+      "schema": {
+        "$ref": "#/entities/Teacher"
+      },
+      "description": "Registered GTI teachers with scrypt password hashes and specialty departments."
+    },
+    "/lessons/{lessonId}": {
+      "schema": {
+        "$ref": "#/entities/Lesson"
+      },
+      "description": "Shared lessons collection across GTI teachers and students, partitioned logically by department and owned by teacherId."
+    }
+  }
+}
