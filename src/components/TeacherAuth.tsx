@@ -155,7 +155,35 @@ export const TeacherAuth: React.FC<TeacherAuthProps> = ({
               <span className="text-sm font-semibold">جاري تجهيز بوابة المدرس...</span>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className={`min-h-[42px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    mode === 'login'
+                      ? 'bg-[#0A1F3D] text-white shadow-sm'
+                      : 'text-slate-700 hover:text-[#0A1F3D]'
+                  }`}
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>تسجيل الدخول</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchMode('register')}
+                  className={`min-h-[42px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                    mode === 'register'
+                      ? 'bg-[#0A1F3D] text-white shadow-sm'
+                      : 'text-slate-700 hover:text-[#0A1F3D]'
+                  }`}
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>تسجيل مدرس جديد</span>
+                </button>
+              </div>
+
+              <form onSubmit={handleSubmit} className="space-y-5">
               {errorMsg && (
                 <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-800 text-sm font-bold flex items-start gap-2.5">
                   <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
@@ -291,16 +319,16 @@ export const TeacherAuth: React.FC<TeacherAuthProps> = ({
                   <button
                     type="button"
                     onClick={() => switchMode('register')}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0A1F3D] text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0A1F3D] text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     <UserPlus className="w-4 h-4" />
-                    <span>مدرس جديد؟ أنشئ حساب</span>
+                    <span>تسجيل مدرس جديد</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => switchMode('login')}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0A1F3D] text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0A1F3D] text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer"
                   >
                     <LogIn className="w-4 h-4" />
                     <span>لديك حساب من قبل؟ دخول</span>
@@ -308,6 +336,7 @@ export const TeacherAuth: React.FC<TeacherAuthProps> = ({
                 )}
               </div>
             </form>
+            </div>
           )}
         </div>
       </div>

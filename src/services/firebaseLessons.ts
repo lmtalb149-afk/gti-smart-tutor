@@ -98,6 +98,20 @@ export async function getTeachersCount(): Promise<number> {
   }
 }
 
+async function parseApiJsonSafe<T>(res: Response): Promise<T | null> {
+  try {
+    const text = (await res.text()).trim();
+    if (!text) return {} as T;
+    const lower = text.toLowerCase();
+    if (lower.startsWith('<!') || lower.startsWith('<html') || lower.startsWith('the page c')) {
+      return null;
+    }
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}
+
 export async function registerTeacherAccount(params: {
   name: string;
   password: string;
@@ -139,11 +153,14 @@ export async function registerTeacherAccount(params: {
       password: params.password,
     }),
   });
-  const hashData = (await hashRes.json()) as {
+  const hashData = await parseApiJsonSafe<{
     passwordHash?: string;
     token?: string;
     error?: string;
-  };
+  }>(hashRes);
+  if (!hashData) {
+    throw new Error('حدث خطأ في الاتصال بالخادم، حاول مرة أخرى.');
+  }
   if (!hashRes.ok || !hashData.passwordHash || !hashData.token) {
     throw new Error(hashData.error || 'تعذر إنشاء حساب المدرس حالياً.');
   }
@@ -221,8 +238,8 @@ export async function loginTeacherAccount(params: {
       }),
     });
     if (verifyRes.ok) {
-      const verifyData = (await verifyRes.json()) as { valid?: boolean; token?: string };
-      if (verifyData.valid && verifyData.token) {
+      const verifyData = await parseApiJsonSafe<{ valid?: boolean; token?: string }>(verifyRes);
+      if (verifyData?.valid && verifyData.token) {
         return {
           teacher: {
             id: teacherId,
@@ -584,10 +601,13 @@ export async function extractLessonTextFromFiles(
     if (!res.ok) {
       return { extractedContent: '' };
     }
-    const data = (await res.json()) as {
+    const data = await parseApiJsonSafe<{
       combinedText?: string;
       contentPreview?: string;
-    };
+    }>(res);
+    if (!data) {
+      return { extractedContent: '' };
+    }
     const cleanText = String(data.combinedText || '').slice(0, MAX_EXTRACTED_CONTENT_CHARS);
     return {
       extractedContent: cleanText,

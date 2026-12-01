@@ -23,15 +23,17 @@ export class ApiStatusError extends Error {
 }
 
 export function getResolvedGeminiApiKey(): string {
-  const raw =
-    process.env.GEMINI_API_KEY ||
-    process.env.VITE_GEMINI_API_KEY ||
-    '';
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed === 'MY_GEMINI_API_KEY') {
-    return '';
+  const candidates = [
+    process.env.VITE_GEMINI_API_KEY,
+    process.env.GEMINI_API_KEY,
+  ];
+  for (const raw of candidates) {
+    const trimmed = String(raw || '').trim();
+    if (trimmed && trimmed !== 'MY_GEMINI_API_KEY') {
+      return trimmed;
+    }
   }
-  return trimmed;
+  return '';
 }
 
 export function isGeminiConfigured(): boolean {
